@@ -18,15 +18,25 @@ export function accessible(source:Intake,stop?:string){
   return {stop:stop??null,rows,connections,fault:source.fault};
 }
 
-export function rights(source:Intake,ticket:string){
+export function rights(source:Intake,ticket:string,now?:number){
   const existing=source.desk.tickets.get(ticket);
   const allowed=source.desk.schedule.catalogue().sources;
+  const clock=now??source.desk.tickets.clock;
+  const relief=existing.relief;
+  const provisional=relief?.state==="provisional"&&(relief.expires===null||clock<relief.expires);
+  const lapsed=relief?.state==="provisional"&&!provisional;
+  const boardable=relief===null||relief.state==="firm"||provisional;
   const legs=existing.itinerary.map(row=>{
     const groups=allowed.filter(s=>s.boarding.includes(row.segment.trip)).map(s=>s.id).sort(order);
+    const state=lapsed&&row.provisional&&row.state==="reserved"?"expired":row.state;
     return {trip:row.segment.trip,stop:row.from,next:row.to,chairReadyRequired:existing.load.chairs>0,
-      acceptedSources:groups,used:row.evidence,state:row.state};
+      acceptedSources:groups,used:row.evidence,state,provisional:row.provisional,
+      boardable:state==="reserved"&&(!row.provisional||provisional)};
   });
-  return {ticket,expiresAt:existing.deadline,legs};
+  return {ticket,expiresAt:existing.deadline,boardable,legs,relief:relief&&{
+    state:lapsed?"unresolved":relief.state,retained:relief.retained,reason:relief.reason,
+    expires:provisional?relief.expires:null,candidateValid:provisional,
+    originalDeadline:existing.deadline}};
 }
 
 export function stranded(source:Intake,now:number){

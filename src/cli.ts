@@ -10,6 +10,7 @@ import {accounts,crowd,journeyCompare,station,transfers} from "./office/service.
 import {compareTickets,expectedTickets,overview} from "./office/inspect.js";
 
 import {accessible,rights,stranded} from "./office/accessibility.js";
+import {reliefs,suspensions} from "./office/relief.js";
 import {convert} from "./stream/import.js";
 import {printable} from "./office/print.js";
 import {sheet,reviewSheet,sealSheet,verifySheet,boardingWindow} from "./office/runSheet.js";
@@ -21,7 +22,8 @@ const display=["--title","--party"];
 const hours=["--after","--until"];
 const commands:Record<string,string[]>={
   disputes:["--request"],"seal-disputes":["--request","--output"],"verify-disputes":["--request","--report"],
-  catalogue:[],convert:["--output"],print:[...display,"--output"],access:["--stop"],rights:["--id"],stranded:["--at"],
+  catalogue:[],convert:["--output"],print:[...display,"--output"],access:["--stop"],rights:["--id","--at"],stranded:["--at"],
+  suspended:[],reliefs:["--at"],offer:["--id",...hours],
   sheet:["--request"],"seal-sheet":["--request","--output"],"verify-sheet":["--request","--report"],boardings:hours,intake:[],plan:journey,ticket:["--id"],trip:["--id"],
   station:["--id",...hours],crowd:hours,transfers:["--stop"],accounts:[],pending:["--at"],
   receipts:["--after","--limit","--source"],locate:["--from","--to"],evidence:["--request"],
@@ -39,8 +41,11 @@ const help=[
   "intake 查看运营包接收状态",
   "convert --output 来件.tsv 转换结构化资料",
   "access [--stop 站点] 查询车次及通道无障碍资源",
-  "rights --id 票号 查询本票段可核销来源",
+  "rights --id 票号 [--at 时间] 查询本票段可上车来源与救济状态",
   "stranded --at 时间 查询无法按原计划换乘的人",
+  "suspended 查看已确认的停开区间",
+  "reliefs --at 时间 查询停开影响后的救济安排",
+  "offer --id 票号 --after 时间 --until 时间 查看可接走该人的候选班次",
   "sheet --request 排班.json 核对区间载客",
   "seal-sheet --request 排班.json --output 回执.json 签发排班核对回执",
   "verify-sheet --request 排班.json --report 回执.json 复算排班回执",
@@ -85,6 +90,7 @@ class Options {
     const value=this.args.get(key);
     return value?code(value):undefined;
   }
+  has(key:string){return this.args.has(key);}
   int(key:string,from:number,to:number,defaultValue?:number){
     if(defaultValue!==undefined&&!this.args.has(key)) return defaultValue;
     return digits(this.get(key),from,to);
@@ -116,8 +122,15 @@ async function main(command:string,raw:string[]){
     }
     case "verify-disputes":return verifyDisputes(source,claims(await readJson(options.get("--request"))),await readJson(options.get("--report"),8388608));
     case "access":return accessible(source,options.optional("--stop"));
-    case "rights":return rights(source,options.id("--id"));
+    case "rights":return rights(source,options.id("--id"),
+      options.has("--at")?options.int("--at",0,minuteLimit):undefined);
     case "stranded":return stranded(source,options.int("--at",0,minuteLimit));
+    case "suspended":return suspensions(source);
+    case "reliefs":return reliefs(source,options.int("--at",0,minuteLimit));
+    case "offer":{
+      const [after]=period();
+      return lookup.offer(options.id("--id"),after,options.int("--limit",1,20,3));
+    }
     case "boardings":return boardingWindow(source,...period());
     case "sheet":return reviewSheet(source,sheet(await readJson(options.get("--request"))));
     case "verify-sheet":return verifySheet(source,sheet(await readJson(options.get("--request"))),await readJson(options.get("--report"),8388608));

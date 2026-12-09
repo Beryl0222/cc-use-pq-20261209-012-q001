@@ -43,6 +43,10 @@ export function issue(ticket="Alpha",places=2,chairs=1,at=1,until=55,from="Gate"
 }
 export const board=(ticket:string,trip:string,stop:string,at:number,ready=1)=>["board",ticket,trip,stop,at,ready];
 export const cancel=(ticket:string,at:number,why="行程调整")=>["cancel",ticket,at,why];
+export const suspend=(trip:string,from:string,to:string,at:number,why="临时停开")=>
+  ["suspend",trip,from,to,String(at),why];
+export const relief=(ticket:string,mode:"auto"|"firm"|"provisional",at:number,until=0)=>
+  ["relief",ticket,mode,String(at),String(until)];
 export const note=(description="候车人说“雪天慢行”")=>["note",description];
 export const pack=bundle;
 

@@ -2,8 +2,9 @@ import {minuteLimit,type Timetable,type Walk} from "./timetable.js";
 import {type Leg,type Loads,type Load} from "../ride/capacity.js";
 import {check} from "../stream/table.js";
 import {int,order} from "../stream/values.js";
+import {type Closures} from "../ride/closures.js";
 
-export type Search={from:string;to:string;after:number;by:number;load:Load};
+export type Search={from:string;to:string;after:number;by:number;load:Load;closures?:Closures};
 export type Ride={segment:Leg;from:string;to:string;depart:number;arrive:number;fare:number;transfer:Walk|null};
 export type Plan={rides:Ride[];arrive:number;fare:number;minutesOnFoot:number};
 
@@ -17,7 +18,7 @@ function rank(a:Plan,b:Plan){
 }
 
 export function paths(schedule:Timetable,loads:Loads,request:Search,limit=1){
-  const {from,to,after,by,load}=request;
+  const {from,to,after,by,load,closures}=request;
   int(after,0,minuteLimit-1);
   int(by,1,minuteLimit);
   int(limit,1,20);
@@ -31,11 +32,9 @@ export function paths(schedule:Timetable,loads:Loads,request:Search,limit=1){
   let work=0;
   function visit(stop:string,at:number,rides:Ride[],used:Set<string>,walked:number){
     const choices:{stop:string;window:number;walk:Walk|null}[]=[{stop,window:rides.length?schedule.stop(stop).minimum:0,walk:null}];
-    if(rides.length){
-      for(const walk of schedule.walking(stop)){
-        if(!load.chairs||walk.stepFree){
-          choices.push({stop:walk.to,window:walk.minutes+schedule.stop(walk.to).minimum,walk});
-        }
+    for(const walk of schedule.walking(stop)){
+      if(!load.chairs||walk.stepFree){
+        choices.push({stop:walk.to,window:walk.minutes+schedule.stop(walk.to).minimum,walk});
       }
     }
     for(const slot of choices){
@@ -49,6 +48,7 @@ export function paths(schedule:Timetable,loads:Loads,request:Search,limit=1){
           if(end.arrive>by) break;
           if(load.chairs&&!schedule.stop(end.stop).stepFree) continue;
           const segment={trip:trip.id,first:index,last};
+          if(closures?.blocked(segment)) continue;
           if(!loads.fits(segment,load)) break;
           const next=[...rides,{segment,from:first.stop,to:end.stop,depart:first.depart,arrive:end.arrive,
             fare:trip.fare,transfer:slot.walk}];

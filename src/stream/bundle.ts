@@ -33,12 +33,34 @@ export interface Cancel extends Origin {
   reason:string;
 }
 
+/** A confirmed closure of the adjacent segments from one stop to another. */
+export interface Suspend extends Origin {
+  kind:"suspend";
+  trip:string;
+  from:string;
+  to:string;
+  at:number;
+  reason:string;
+}
+
+export type ReliefMode="auto"|"firm"|"provisional";
+
+/** Dispatch instruction to re-plan one affected ticket. */
+export interface Relief extends Origin {
+  kind:"relief";
+  ticket:string;
+  mode:ReliefMode;
+  at:number;
+  /** Expiry for a provisional candidate; 0 means no applicable expiry. */
+  until:number;
+}
+
 export interface Audit extends Origin {
   kind:"note";
   description:string;
 }
 
-export type Event=Issue|Swipe|Cancel|Audit;
+export type Event=Issue|Swipe|Cancel|Suspend|Relief|Audit;
 
 export interface Batch {
   id:string;
@@ -75,6 +97,18 @@ export function decode(row:Row):Event{
   if(kind==="cancel"){
     equalSize(row,4);
     return {kind,ticket:code(v[0],at),at:digits(v[1],0,latest,at),reason:name(v[2],at),point};
+  }
+  if(kind==="suspend"){
+    equalSize(row,6);
+    return {kind,trip:code(v[0],at),from:code(v[1],at),to:code(v[2],at),
+      at:digits(v[3],0,latest,at),reason:name(v[4],at),point};
+  }
+  if(kind==="relief"){
+    equalSize(row,5);
+    const raw=v[1];
+    check(raw==="auto"||raw==="firm"||raw==="provisional","relief_mode",at,"救济方式只能为 auto、firm 或 provisional");
+    return {kind,ticket:code(v[0],at),mode:raw as ReliefMode,at:digits(v[2],0,latest,at),
+      until:digits(v[3],0,latest,at),point};
   }
   check(kind==="note","event",at,"未知的接驳资料种类");
   equalSize(row,2);
